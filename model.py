@@ -27,13 +27,28 @@ def predict_image(model, img):
     return cv2.resize(cv2.cvtColor(y, cv2.COLOR_RGB2BGR), (w, h), interpolation=cv2.INTER_NEAREST)
 
 
+def masks(bgr):
+    """FM pixels (green > 150, red and blue < 100) and kernel (grain) pixels (gray level > 10)
+    of a label or model output image."""
+    r, g, b = bgr[:, :, 2], bgr[:, :, 1], bgr[:, :, 0]
+    fm = (g > 150) & (r < 100) & (b < 100)
+    return fm, (cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY) > 10) | fm
+
+
 def fm_ratio(bgr):
-    """FM pixels (green > 150, red and blue < 100) over kernel pixels (gray level > 10)."""
-    kernel = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY) > 10
+    """FM pixels over kernel pixels."""
+    fm, kernel = masks(bgr)
     if kernel.sum() == 0:
         return 0.0
-    r, g, b = bgr[:, :, 2], bgr[:, :, 1], bgr[:, :, 0]
-    return float(((g > 150) & (r < 100) & (b < 100)).sum() / kernel.sum())
+    return float(fm.sum() / kernel.sum())
+
+
+def grain_pixel_error(out, label):
+    """Grain pixels of the label image (FM or wheat, background excluded) that are FM in one
+    image and not in the other. Returns (pixels in error, grain pixels), to be pooled."""
+    out_fm, _ = masks(out)
+    lab_fm, grain = masks(label)
+    return int((out_fm != lab_fm)[grain].sum()), int(grain.sum())
 
 
 def load_model(path):

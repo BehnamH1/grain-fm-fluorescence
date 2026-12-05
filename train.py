@@ -11,22 +11,22 @@ Split the labeled patches, train the U-Net model, and test it.
    after every epoch. The learning rate is halved after 5 epochs without
    improvement, training stops after 15, and the weights with the lowest
    validation loss are kept.
-4. Test the kept weights on the test patches. The FM ratio of the model output
-   is compared with the FM ratio of the label image.
+4. Test the kept weights on the test patches with the grain pixel error (see
+   test.py): the share of grain pixels of the label image that are FM in one
+   image and not in the other.
 
     python train.py                        random split, full training (about 12 h on a 4-core CPU)
     python train.py --split paper          the split of the paper
     python train.py --limit 40 --epochs 1  quick test of the set-up
 
 Output (outputs/): split.csv, train_log.csv, checkpoints/best_model.pth and
-last_model.pth, test_results.csv, test_summary.txt.
+last_model.pth, test/test_results.csv, test/test_summary.txt.
 Training itself is not seeded, so each run gives slightly different weights.
 """
 import argparse
 import csv
 import os
 import random
-import statistics as st
 import time
 
 import cv2
@@ -36,7 +36,8 @@ from torch.optim import Adam
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader, Dataset
 
-from model import UNet, fm_ratio, load_model, predict_image, to_tensor
+from model import UNet, load_model, to_tensor
+from test import test_model
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAB = os.path.join(HERE, "datasets", "labeled")
@@ -143,20 +144,8 @@ def main():
                 break
 
     # 4. test
-    best = load_model(os.path.join(OUT, "checkpoints", "best_model.pth"))
-    rows = []
-    for n in test:
-        out = predict_image(best, cv2.imread(os.path.join(LAB, "input_a", n)))
-        lab = fm_ratio(cv2.imread(os.path.join(LAB, "label", n)))
-        r = fm_ratio(out)
-        rows.append([n, round(lab, 6), round(r, 6), round(100 * (r - lab), 2)])
-    with open(os.path.join(OUT, "test_results.csv"), "w", newline="") as f:
-        w = csv.writer(f); w.writerow(["image", "label_fm_ratio", "model_fm_ratio", "error_pp"]); w.writerows(rows)
-    msg = (f"lowest validation loss {best_val:.4f}\n"
-           f"test set, {len(rows)} patches: mean absolute error of the FM ratio "
-           f"{st.mean(abs(x[3]) for x in rows):.2f} percentage points")
-    open(os.path.join(OUT, "test_summary.txt"), "w").write(msg + "\n")
-    print(msg)
+    print(f"lowest validation loss {best_val:.4f}")
+    test_model(load_model(os.path.join(OUT, "checkpoints", "best_model.pth")), test, os.path.join(OUT, "test"))
 
 
 if __name__ == "__main__":

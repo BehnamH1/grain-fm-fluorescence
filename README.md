@@ -21,6 +21,7 @@ datasets/labeled/     431 labeled patches (input, UV image, label)
 datasets/evaluation/  42 evaluation images, true rye count in the file name
 model.py              the U-Net model and the shared steps
 train.py              splits the labeled patches, trains, validates and tests the model
+test.py               tests a trained model on the test patches (grain pixel error)
 predict.py            runs a trained model on the evaluation set
 models/               the trained model of the paper (epoch 31)
 outputs/              written by the scripts
@@ -52,14 +53,32 @@ python train.py
    validation patches is computed. The learning rate is halved after 5 epochs
    without improvement, training stops after 15, and the weights with the
    lowest validation loss are kept.
-4. The kept weights are tested on the test patches, by comparing the FM ratio
-   of the model output with that of the label image.
+4. The kept weights are tested on the test patches with the grain pixel error
+   (see below).
 
 On a four-core CPU an epoch takes about 16 minutes and a full run about 12
 hours. Training is not seeded, so each run gives slightly different weights.
 `python train.py --limit 8 --epochs 1` is a one-minute test of the set-up.
 Results are written to `outputs/` (`split.csv`, `train_log.csv`,
-`checkpoints/best_model.pth`, `test_results.csv`).
+`checkpoints/best_model.pth`, `test/test_results.csv`).
+
+## Test a model on the test patches
+
+```
+python test.py                                                              the model and split of the paper
+python test.py --model outputs/checkpoints/best_model.pth --split outputs/split.csv   a model from train.py
+```
+
+The test set checks whether the model marks the right pixels. The output image
+is compared with the label image pixel by pixel. Grain pixels are the kernel
+pixels of the label image, rye or wheat, and the background is excluded. A grain
+pixel is in error when it is rye in one image and not in the other, so missed rye
+and wheat marked as rye both count. The grain pixel error is the pixels in error
+over all grain pixels, pooled over the test patches. On the test set the true
+value comes from the labels, which carry the flaws of the UV glow (parts of some
+wheat kernels glow, parts of some rye kernels do not), so a perfect match is not
+possible. `test_results.csv` and `test_summary.txt` are written to
+`outputs/test/`. A full run takes about 15 seconds.
 
 ## Run a model on the evaluation set
 
@@ -79,7 +98,7 @@ model of the paper this reproduces the results of the paper.
 | Evaluation set, 95% error range of one image | −3.46 to +4.70 pp |
 | Evaluation set, mean absolute error of one image | 1.76 pp |
 | Evaluation set, mean absolute error of the replicate average | 1.24 pp |
-| Test set (paper split), mean absolute error | 7.79 pp |
+| Test set (paper split), grain pixel error | 13.13% |
 
 ## How the data sets were made
 
